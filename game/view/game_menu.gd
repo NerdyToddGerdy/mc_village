@@ -8,6 +8,8 @@ extends Control
 const SAVES_NOTE := "Saves are kept on this computer."
 const SAVES_NOTE_WEB := "Saves are kept in this browser only. Clearing site data or using a private window erases them."
 
+const MORE_GAMES := "https://nerdygerdy.net/"
+
 const FIXED_ROWS := {
 	"Orders": [["Shift-drag", "With Mine: trees only"], ["Alt-drag", "With Mine: boulders only (Option on a Mac)"],
 		["Esc", "Cancel the current order"]],
@@ -28,27 +30,68 @@ var _msg_err := false
 var _slots: Array = []
 var _auto = null            ## The autosave's label, or null (issue #295).
 
+var compact := false        ## On a phone: the page fills the screen and scrolls, and its text wraps.
 var _box := VBoxContainer.new()
+var _dim := ColorRect.new()
+var _panel := PanelContainer.new()
+var _scroll := ScrollContainer.new()
 var listening := ""       ## Action waiting for its new key on the Controls page.
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var dim := ColorRect.new()
-	dim.color = Color(Palette.SLATE_DEEP, 0.55)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
+	_dim.color = Color(Palette.SLATE_DEEP, 0.55)
+	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_dim)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", hud.box(Palette.SLATE, 8, 22, Palette.SLATE_DEEP))
-	panel.custom_minimum_size = Vector2(460, 0)
-	center.add_child(panel)
+	_panel.add_theme_stylebox_override("panel", hud.box(Palette.SLATE, 8, 22, Palette.SLATE_DEEP))
+	_panel.custom_minimum_size = Vector2(460, 0)
+	center.add_child(_panel)
 	_box.add_theme_constant_override("separation", 12)
-	panel.add_child(_box)
+	_panel.add_child(_box)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	visible = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_scroll) and not _scroll.is_inside_tree():
+		_scroll.free()
+
+
+## Lays the page out for a phone's screen or a bigger one.
+func fit(phone: bool) -> void:
+	_panel.custom_minimum_size = get_viewport_rect().size if phone else Vector2(460, 0)
+	if phone == compact:
+		return
+	compact = phone
+	_dim.color.a = 1.0 if phone else 0.55  # the HUD behind isn't laid out for this size
+	if phone:
+		_panel.add_child(_scroll)
+		_box.reparent(_scroll, false)
+		_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	else:
+		_box.reparent(_panel, false)
+		_panel.remove_child(_scroll)
+	if visible:
+		_render()
+
+
+## Makes a page's rows fit a phone: text wraps, buttons are big enough to tap, and a drag that starts on one still scrolls.
+func _fit_rows(n: Node) -> void:
+	for ch in n.get_children():
+		if ch is Button:
+			ch.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ch.custom_minimum_size = Vector2(maxf(ch.custom_minimum_size.x, 90), 44)
+			ch.mouse_filter = Control.MOUSE_FILTER_PASS
+		elif ch is Label:
+			ch.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		elif ch is Control:
+			ch.mouse_filter = Control.MOUSE_FILTER_PASS
+		_fit_rows(ch)
 
 
 func show_view(v: String) -> void:
@@ -84,6 +127,8 @@ func _render() -> void:
 		"main": _render_main()
 		"keys": _render_keys()
 		_: _render_slots()
+	if compact:
+		_fit_rows(_box)
 	await get_tree().process_frame
 	for ch in _box.get_children():
 		if ch is Button and not ch.disabled:
@@ -127,7 +172,9 @@ func _render_main() -> void:
 	colours.tooltip_text = "Standard, colour-blind safe (hues a red-green colour-blind player can tell apart) or high contrast. Click for the next; it shows the next time the game starts."
 	_box.add_child(colours)
 	_box.add_child(_big_button("Start over", func(): _ask("Start a new game? Anything you haven’t saved will be lost.", "Start over", "restart")))
-	if not OS.has_feature("web"):  # a browser tab can't be quit from inside the game
+	if OS.has_feature("web"):
+		_box.add_child(_big_button("More games at nerdygerdy.net", func(): OS.shell_open(MORE_GAMES)))  # opens a new tab, so the village stays
+	else:  # a browser tab can't be quit from inside the game
 		_box.add_child(_big_button("Quit", func(): _ask("Quit Block Village? Anything you haven’t saved will be lost.", "Quit", "quit")))
 	_add_confirm()
 	var auto = _auto
@@ -174,7 +221,12 @@ func _render_keys() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.add_child(list)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_box.add_child(scroll)
+	if compact:  # the whole page scrolls instead
+		scroll.remove_child(list)
+		scroll.free()
+		_box.add_child(list)
+	else:
+		_box.add_child(scroll)
 	if listening != "":
 		_box.add_child(hud.label("Press the new key for “%s”. Esc cancels." % KeyBindings.label_of(listening), false, Palette.YELLOW, Palette.BODY, true))
 	_add_confirm()
