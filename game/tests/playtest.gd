@@ -668,6 +668,12 @@ func _initialize() -> void:
 	check(not game._hud._tools_drop.visible, "pinned, a click on the world closes it")
 	await click(tb.get_global_rect().get_center())
 	await move(clear)
+	await frames(2)
+	if not game._hud._tools_drop.visible:  # a lost click (issue #313) would let Esc open the menu and derail the rest
+		printerr("     (the click had no effect; trying again)")
+		await click(tb.get_global_rect().get_center())
+		await move(clear)
+		await frames(2)
 	await key(KEY_ESCAPE)
 	await frames(2)
 	check(not game._hud._tools_drop.visible and not game._menu.visible, "pinned, Esc closes it (and doesn't open the menu)")
