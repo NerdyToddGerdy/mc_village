@@ -1937,6 +1937,13 @@ func _test_meadow(game: Game) -> void:
 	game.plan_clear_toggle()
 
 
+## Issue #422: a screen as small as the Steam Deck's starts at the large interface; a bigger one doesn't.
+func _test_deck_scale() -> void:
+	check(Game.default_ui_scale(Vector2i(1280, 800)) == 1.3 and Game.default_ui_scale(Vector2i(800, 1280)) == 1.3, "a Deck-sized screen, either way up, starts at the large interface")
+	check(Game.default_ui_scale(Vector2i(1920, 1080)) == 1.0 and Game.default_ui_scale(Vector2i(1280, 720)) == 1.3, "a bigger one starts at normal (and a 720p one at large)")
+	check(Game.UI_SCALES.has(Game.default_ui_scale(Vector2i(1280, 800))), "and the choice is one the menu offers")
+
+
 func _frames(n := 3) -> void:
 	for i in n:
 		await process_frame
@@ -2413,6 +2420,7 @@ func _initialize() -> void:
 	await _test_craft_menu(game)
 	await _test_right_click_never_silent(game)
 	await _test_farm_tool(game)
+	_test_deck_scale()
 	await _test_fireplace(game)
 	await _test_jobs_grid(game)
 	await _test_land_claims(game)
