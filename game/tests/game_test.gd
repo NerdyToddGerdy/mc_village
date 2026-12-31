@@ -1911,6 +1911,29 @@ func _frames(n := 3) -> void:
 		await process_frame
 
 
+## On a phone the menu is drawn at real size, fits the screen's width and has buttons big enough to tap; the HUD's size comes back when it closes.
+func _test_phone_menu(game: Game) -> void:
+	check(Game.phone_scale(Vector2i(1280, 800), 1.0) == 0.0 and Game.phone_scale(Vector2i(1640, 2360), 2.0) == 0.0, "a Deck and a tablet keep the ordinary menu")
+	var was := root.size
+	var scale_was := root.content_scale_factor
+	for size in [Vector2i(390, 844), Vector2i(844, 390)]:
+		root.size = size
+		game.open_menu("main")
+		for view in ["main", "save", "load", "keys"]:
+			game._menu.show_view(view)
+			await _frames(4)
+			var css := root.get_final_transform().get_scale().x  # screen pixels per interface unit
+			check(absf(css - 1.0) < 0.02, "%s: the %s page is drawn at real size (%.2f)" % [size, view, css])
+			var buttons: Array = _walk(game._menu).filter(func(n): return n is Button and n.is_visible_in_tree() and not n.is_queued_for_deletion())
+			check(not buttons.is_empty() and buttons.all(func(b): return b.size.y >= 44.0 and b.global_position.x >= 0.0 and b.get_global_rect().end.x <= size.x), "%s: every button on the %s page is tall enough to tap and on the screen" % [size, view])
+		game.close_menu()
+		await _frames()
+		check(is_equal_approx(root.content_scale_factor, game.ui_scale), "closing the menu gives the interface its own size back")
+	root.size = was
+	await _frames()
+	check(not game._menu.compact and is_equal_approx(root.content_scale_factor, scale_was), "a bigger window goes back to the ordinary menu")
+
+
 func _stuck_buttons(hud: Hud) -> Array:
 	return _walk(hud._stuck).filter(func(n): return n is Button and not n.is_queued_for_deletion())
 
@@ -2350,6 +2373,7 @@ func _initialize() -> void:
 	_test_deck_scale()
 	_test_order_menus(game)
 	_test_menu_button(game)
+	await _test_phone_menu(game)
 	await _test_work_area_painting(game)
 	await _test_redstone_panels(game)
 	await _test_panel_keys(game)
