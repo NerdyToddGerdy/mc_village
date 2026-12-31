@@ -15,6 +15,7 @@ const FIXED_ROWS := {
 		["Esc", "Cancel the current order"], ["Controller A, X, B", "Left click, right click, Esc"]],
 	"Residents": [["Click", "Select a resident, tree, boulder or building"], ["Shift-drag", "Select several residents"],
 		["Right-click a tree, boulder or animal", "Its orders in a ring: click, 1–4, or drag and let go. Esc closes"],
+		["Tap a tree (touchscreen)", "The same ring: tap an order, or outside to close"],
 		["Right-click the ground", "Walk the selected residents there"], ["Shift + right-click", "Queue an order after their current one, skipping the ring"]],
 	"Time and camera": [["Drag", "Pan the map (middle-drag too)"], ["Wheel", "Zoom (pinch too)"], ["Controller sticks", "Left stick pans, right stick moves the cursor, triggers zoom"]],
 	"Game": [["Esc", "Open the menu"]],
@@ -30,6 +31,8 @@ var _msg_err := false
 var _slots: Array = []
 var _auto = null            ## The autosave's label, or null (issue #295).
 
+var page := WebPage.new()  ## Tests put a stand-in here.
+var _full_shown := false   ## What the full screen button last said.
 var compact := false        ## On a phone: the page fills the screen and scrolls, and its text wraps.
 var _box := VBoxContainer.new()
 var _dim := ColorRect.new()
@@ -60,6 +63,12 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and is_instance_valid(_scroll) and not _scroll.is_inside_tree():
 		_scroll.free()
+
+
+## The browser can leave full screen on its own (Esc, a swipe), so the button follows the page.
+func _process(_delta: float) -> void:
+	if visible and view == "main" and page.fullscreen_supported() and page.is_fullscreen() != _full_shown:
+		_render()
 
 
 ## Lays the page out for a phone's screen or a bigger one.
@@ -166,7 +175,18 @@ func _render_main() -> void:
 		game.set_ui_scale(game.next_ui_scale())
 		show_view("main"))
 	size.tooltip_text = "How big the panels and their text are drawn: 90, 100, 115 or 130%. Click for the next size."
-	_box.add_child(size)
+	if page.fullscreen_supported():  # beside the size, so the menu gets no taller
+		_full_shown = page.is_fullscreen()
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		var full := _big_button("Full screen: %s" % ("On" if _full_shown else "Off"), func(): page.set_fullscreen(not page.is_fullscreen()))
+		full.tooltip_text = "Fill the whole screen. Click again to leave."
+		for b in [size, full]:
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(b)
+		_box.add_child(row)
+	else:
+		_box.add_child(size)
 	var colours := _big_button("Colours: %s%s" % [game.colour_mode.capitalize(), "" if game.colour_mode == Palette.mode else "  (next launch)"], func():
 		game.set_colour_mode(game.next_colour_mode())
 		show_view("main"))

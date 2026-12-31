@@ -123,6 +123,8 @@ While a toolbar menu is open, **1 to 9** pick its rows, so at the meadow Z then 
 
 Click a wedge, press 1 to 4, or hold the right button, drag to a wedge and let go. The middle names it and what it drops; click it to select it. Esc or a click outside closes the ring.
 
+**On a touchscreen**, tap a tree for its ring, then tap a wedge. Tap the middle to select the tree, or outside the ring to close it. Sliding a finger pans the map instead.
+
 **Order someone directly.** Select a resident and right-click the ground to send them there. **Shift + right-click** a tree, boulder or animal skips the ring and adds that order to the end of their list. Direct orders come before everything else, whatever their job. They still work while a Gather or Paint order is on.
 
 ## Night
@@ -514,6 +516,7 @@ Every key can be changed on the menu's **Controls** page. Esc and the mouse can'
 | Click | Select a resident or anything else |
 | Shift-drag | Select several residents |
 | Right-click a tree, boulder or animal | Its orders, in a ring: click one, press 1–4, or drag to one and let go. Esc closes it |
+| Tap a tree (touchscreen) | The same ring: tap an order, tap the middle to select the tree, or tap outside to close it |
 | Right-click the ground | Walk the selected residents there |
 | Shift + right-click | Queue an order after their current one, skipping the ring |
 | J | Village book, on its Jobs page |
@@ -551,3 +554,5 @@ The menu (the **gear** at the top right, or Esc) has five save slots. A save mad
 **Colours**, on the menu, cycles Standard, Colour-blind safe and High contrast. Colour-blind safe moves the reds, greens, blues and yellows to hues a red-green colour-blind player can tell apart (orange marks, a teal stockpile); High contrast brightens the text and makes the panels solid. The choice is saved with the interface size and shows the next time the game starts. Nothing in the game is told by colour alone: stuck flags carry a "!", the Food tally says "low", and a redstone device's panel says On or Off, with a raised stud on the block.
 
 On a phone the menu fills the screen at a readable size, whatever the interface size, and scrolls if it doesn't fit. The rest of the interface is still laid out for a bigger screen.
+
+**Full screen.** In a browser that allows it, the menu's **Full screen** button, beside Interface size, fills the whole screen. Choose it again, or use your browser's way out, to leave.
