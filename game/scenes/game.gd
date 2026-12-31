@@ -60,6 +60,11 @@ var _mouse := Vector2.ZERO
 var _stuck_i := -1
 var _mods := {"shift": false, "alt": false}  ## Modifier keys, from the latest input event.
 var _menu := GameMenu.new()
+var _page := WebPage.new()
+var _frames_drawn := 0  ## Counts up to STARTED_FRAMES.
+var _touch := false     ## The last pointer input was a finger (Godot turns touches into mouse events).
+const STARTED_FRAMES := 4  ## A browser builds its shaders over the first frames; after them the game is ready.
+const TOUCH_SLOP := 12.0   ## How far a finger can slide and still be a tap; a mouse gets 6.
 var keys: KeyBindings
 var keys_path := ""  ## Tests set this before the game starts, so they always use default keys.
 var _menu_prev_speed := 1
@@ -259,6 +264,10 @@ func _apply_daylight() -> void:
 
 
 func _process(delta: float) -> void:
+	if _frames_drawn < STARTED_FRAMES:
+		_frames_drawn += 1
+		if _frames_drawn == STARTED_FRAMES:
+			_page.started()
 	_pan_with_keys(delta)
 	_apply_daylight()
 	_acc += minf(delta, 0.1) * (Tuning.SKIP_SPEED if skipping else float(speed))
@@ -488,11 +497,14 @@ func _update_live_overlays() -> void:
 			hint = w.why if not w.ok else "%d: %s" % [hv + 1, w.label]
 			hint_col = Palette.YELLOW if not w.ok else Palette.CHALK
 		else:
-			hint = "Pick an order, or press 1–%d. Click the middle to select it. Esc closes." % radial.wedges.size()
+			hint = "Tap an order. Tap the middle to select it, or outside to close." if _touch else "Pick an order, or press 1–%d. Click the middle to select it. Esc closes." % radial.wedges.size()
 	elif hint == "" and tool == "" and _drag.is_empty():
 		var hit = _pick(_mouse, false)
 		if hit != null and hit.kind in ["tree", "boulder", "animal"]:
-			hint = "Right-click: options." + (" Shift queues %s." % ("a hunt" if hit.kind == "animal" else "it") if selection.get("kind", "") == "res" else "")
+			if _touch:
+				hint = "Tap: options." if hit.kind == "tree" else ""
+			else:
+				hint = "Right-click: options." + (" Shift queues %s." % ("a hunt" if hit.kind == "animal" else "it") if selection.get("kind", "") == "res" else "")
 	_world.live_outlines = outlines
 	_world.live_fills = fills
 	var hint_at: Vector2 = _mouse if radial.is_empty() else radial.center + Vector2(-90, RADIAL_OUT - 8)  # below the radial, clear of its wedges
@@ -693,6 +705,8 @@ func _handle_input(event: InputEvent) -> void:
 	if event is InputEventWithModifiers:
 		_mods.shift = event.shift_pressed
 		_mods.alt = event.alt_pressed
+	if event is InputEventMouse:
+		_touch = event.device == InputEvent.DEVICE_ID_EMULATION
 	if _radial_input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -705,7 +719,7 @@ func _handle_input(event: InputEvent) -> void:
 				"pan": _pan_screen(-event.relative)
 				"press":
 					# A left press on the map becomes a pan once it moves a few pixels.
-					if event.position.distance_to(_drag.start) > 6:
+					if event.position.distance_to(_drag.start) > (TOUCH_SLOP if _touch else 6.0):
 						_drag.kind = "pan"
 						Input.set_default_cursor_shape(Input.CURSOR_DRAG)
 						_pan_screen(_drag.start - event.position)
@@ -826,7 +840,13 @@ func _left_up(e: InputEventMouseButton) -> void:
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	match d.kind:
 		"press":
-			_select(_pick(e.position))
+			var hit = _pick(e.position)
+			# A finger has no right button, so a tap on a tree opens its orders (issue #431).
+			if _touch and tool == "" and hit != null and hit.kind == "tree":
+				set_tool("")  # closes an open toolbar menu
+				open_radial(hit, _on_screen(e.position))
+			else:
+				_select(hit)
 		"rect":
 			if tool == "area":
 				var site := sim.site(area_site)
@@ -2749,6 +2769,12 @@ func open_radial(target: Dictionary, at: Vector2, held := false) -> void:
 
 func close_radial() -> void:
 	radial = {}
+
+
+## A point moved in from the window's edges far enough for the whole radial to show.
+func _on_screen(at: Vector2) -> Vector2:
+	var edge := Vector2(RADIAL_OUT, RADIAL_OUT)
+	return at.clamp(edge, (get_viewport().get_visible_rect().size - edge).max(edge))
 
 
 ## The wedges for a target, as [{id, label, mark, ok, why}]: mark it for anyone (Cancel once it's

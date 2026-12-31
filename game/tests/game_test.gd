@@ -1488,6 +1488,114 @@ func _test_right_click_never_silent(game: Game) -> void:
 	ada.orders.clear()
 
 
+## A finger, which Godot hands on as a left mouse button from the emulation device.
+func _finger(game: Game, kind: String, pos: Vector2) -> void:
+	var e: InputEvent
+	if kind == "move":
+		e = InputEventMouseMotion.new()
+		e.relative = pos - game._mouse
+	else:
+		e = InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = kind == "down"
+	e.device = InputEvent.DEVICE_ID_EMULATION
+	e.position = pos
+	game._unhandled_input(e)
+
+
+func _tap(game: Game, pos: Vector2) -> void:
+	_finger(game, "down", pos)
+	_finger(game, "up", pos)
+
+
+## A tap on a tree opens its radial menu (issue #431); a slide pans; a mouse click still selects.
+func _test_tap_radial(game: Game) -> void:
+	game.restart()
+	var sim := game.sim
+	var ada: Dictionary = sim.residents[0]
+	var tree: Dictionary = {}
+	var at := Vector2.ZERO
+	for t in sim.trees:
+		var p: Vector2 = game._cam.unproject_position(Vector3(t.cell.x + 0.5, 1.5, t.cell.y + 0.5))
+		if Rect2(Vector2(200, 150), Vector2(880, 420)).has_point(p) and is_same(game._pick(p), t):
+			tree = t
+			at = p
+			break
+	check(not tree.is_empty(), "a tree in view to tap")
+	if tree.is_empty():
+		return
+	var ids := func() -> Array: return game.radial.get("wedges", []).map(func(w): return w.id)
+	var wedge := func(i: int) -> Vector2: return game.radial.center + Vector2.from_angle(-PI / 2 + i * TAU / game.radial.wedges.size()) * (Game.RADIAL_IN + Game.RADIAL_OUT) / 2
+
+	game.selection = {}
+	_tap(game, at)
+	check(ids.call() == ["mark", "nearby"], "a tap on a tree opens its ring (%s)" % [ids.call()])
+	_tap(game, wedge.call(0))
+	check(tree.des and game.radial.is_empty(), "tapping Chop marks the tree and closes the ring")
+	tree.des = false
+
+	game.selection = {"kind": "res", "ids": [ada.id]}
+	_tap(game, at)
+	check(ids.call() == ["mark", "now", "nearby"], "with Ada selected, Chop now is there (%s)" % [ids.call()])
+	_tap(game, game.radial.center + Vector2(Game.RADIAL_OUT + 40, 0))
+	check(game.radial.is_empty() and not tree.des and game.selection.get("ids", []) == [ada.id], "a tap outside closes it and does nothing else")
+
+	var target: Vector3 = game._target
+	_finger(game, "down", at)
+	_finger(game, "move", at + Vector2(9, 0))
+	_finger(game, "up", at + Vector2(9, 0))
+	check(not game.radial.is_empty(), "a finger that wobbles a little still taps")
+	game.close_radial()
+	_finger(game, "down", at)
+	_finger(game, "move", at + Vector2(60, 30))
+	_finger(game, "up", at + Vector2(60, 30))
+	check(game.radial.is_empty() and not game._target.is_equal_approx(target), "a slide pans the map and opens nothing")
+	game._target = target
+	game._place_camera()
+
+	_mouse(game, "down", at)
+	_mouse(game, "up", at)
+	check(game.radial.is_empty() and game.selection.get("kind", "") == "tree", "a mouse click on a tree still selects it, with no ring")
+
+
+## Stands in for a browser page.
+class FakePage extends WebPage:
+	var on := false
+	var can := true
+	func fullscreen_supported() -> bool:
+		return can
+	func is_fullscreen() -> bool:
+		return on
+	func set_fullscreen(v: bool) -> void:
+		on = v
+
+
+## The menu's full screen button (issue #432): in a browser that allows it, saying what the page is doing.
+func _test_fullscreen_button(game: Game) -> void:
+	var labels := func() -> Array: return _walk(game._menu).filter(func(n): return n is Button and not n.is_queued_for_deletion() and n.text.begins_with("Full screen"))
+	game.open_menu("main")
+	await _frames()
+	check(labels.call().is_empty(), "outside a browser the menu has no full screen button")
+	var real: WebPage = game._menu.page
+	var fake := FakePage.new()
+	game._menu.page = fake
+	game._menu.show_view("main")
+	await _frames()
+	check(labels.call().size() == 1 and labels.call()[0].text == "Full screen: Off", "in a browser it does, and it says Off")
+	labels.call()[0].pressed.emit()
+	await _frames()
+	check(fake.on and labels.call()[0].text == "Full screen: On", "pressing it goes full screen and it says On")
+	fake.on = false  # as when the browser's own Esc or swipe leaves it
+	await _frames()
+	check(labels.call()[0].text == "Full screen: Off", "leaving through the browser is shown too")
+	fake.can = false
+	game._menu.show_view("main")
+	await _frames()
+	check(labels.call().is_empty(), "where the browser can’t, it’s hidden")
+	game._menu.page = real
+	game.close_menu()
+
+
 ## P picks the Farm tool, dragging paints plots, and a plot can be selected and removed (issue #45).
 func _test_farm_tool(game: Game) -> void:
 	game.restart()
@@ -2373,6 +2481,8 @@ func _initialize() -> void:
 	_test_key_migration()
 	await _test_craft_menu(game)
 	await _test_right_click_never_silent(game)
+	_test_tap_radial(game)
+	await _test_fullscreen_button(game)
 	await _test_farm_tool(game)
 	await _test_fireplace(game)
 	await _test_jobs_grid(game)
