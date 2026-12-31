@@ -197,7 +197,8 @@ func _render_keys() -> void:
 	for g in groups:
 		list.add_child(hud.label(g, true, Palette.CHALK, Palette.BODY))
 		var grid := GridContainer.new()
-		grid.columns = 5
+		var pads := not compact  # a phone has no room, or use, for the controller columns
+		grid.columns = 5 if pads else 3
 		grid.add_theme_constant_override("h_separation", 12)
 		for a in KeyBindings.ACTIONS:
 			if a[1] != g:
@@ -206,24 +207,28 @@ func _render_keys() -> void:
 			var key_label := hud.label("Press a key…" if waiting and not listening_pad else k.text(a[0]), true, Palette.YELLOW if waiting or k.keys[a[0]].is_empty() else Palette.CHALK, Palette.BODY)
 			key_label.custom_minimum_size = Vector2(110, 0)
 			grid.add_child(key_label)
-			var pad_label := hud.label("Press a button…" if waiting and listening_pad else k.pad_text(a[0]), true, Palette.YELLOW if waiting and listening_pad else Palette.CHALK_DIM, Palette.BODY)
-			pad_label.custom_minimum_size = Vector2(90, 0)
-			grid.add_child(pad_label)
+			if pads:
+				var pad_label := hud.label("Press a button…" if waiting and listening_pad else k.pad_text(a[0]), true, Palette.YELLOW if waiting and listening_pad else Palette.CHALK_DIM, Palette.BODY)
+				pad_label.custom_minimum_size = Vector2(90, 0)
+				grid.add_child(pad_label)
 			var name := hud.label(a[2], false, Palette.CHALK, Palette.BODY)
 			name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			grid.add_child(name)
 			var change := hud.button("Cancel" if waiting and not listening_pad else "Change", func(): _listen(a[0]), "Secondary")
 			change.custom_minimum_size = Vector2(80, 30)
 			grid.add_child(change)
-			var pad_change := hud.button("Cancel" if waiting and listening_pad else "Button", func(): _listen(a[0], true), "Secondary")
-			pad_change.custom_minimum_size = Vector2(80, 30)
-			grid.add_child(pad_change)
+			if pads:
+				var pad_change := hud.button("Cancel" if waiting and listening_pad else "Button", func(): _listen(a[0], true), "Secondary")
+				pad_change.custom_minimum_size = Vector2(80, 30)
+				grid.add_child(pad_change)
 		for row in FIXED_ROWS.get(g, []):
 			grid.add_child(hud.label(row[0], true, Palette.CHALK_DIM, Palette.BODY))
-			grid.add_child(Control.new())
+			if pads:
+				grid.add_child(Control.new())
 			grid.add_child(hud.label(row[1], false, Palette.CHALK_DIM, Palette.BODY))
 			grid.add_child(Control.new())
-			grid.add_child(Control.new())
+			if pads:
+				grid.add_child(Control.new())
 		list.add_child(grid)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(0, mini(460, int(get_viewport_rect().size.y) - 260))
