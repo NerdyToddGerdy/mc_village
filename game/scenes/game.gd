@@ -94,7 +94,7 @@ func _ui_settings_path() -> String:
 func _load_ui_scale() -> void:
 	var cfg := ConfigFile.new()
 	var v = cfg.get_value("ui", "scale", null) if cfg.load(_ui_settings_path()) == OK and cfg.has_section_key("ui", "scale") else null
-	ui_scale = v if v is float and UI_SCALES.has(v) else default_ui_scale(DisplayServer.window_get_size() if not DisplayServer.get_name() == "headless" else Vector2i(1920, 1080))
+	ui_scale = v if v is float and UI_SCALES.has(v) else default_ui_scale(DisplayServer.screen_get_size() if not DisplayServer.get_name() == "headless" else Vector2i(1920, 1080))
 	for a in OS.get_cmdline_user_args():  # --ui-scale=1.15, for checking the layout in screenshots
 		if a.begins_with("--ui-scale="):
 			ui_scale = a.get_slice("=", 1).to_float()
