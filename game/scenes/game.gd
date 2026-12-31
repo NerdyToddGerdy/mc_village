@@ -127,12 +127,35 @@ func next_colour_mode() -> String:
 ## Sets the interface size and saves it. Returns "" or a message for the player.
 func set_ui_scale(v: float) -> String:
 	ui_scale = v
-	get_window().content_scale_factor = v
+	fit_menu()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_ui_settings_path().get_base_dir()))
 	var cfg := ConfigFile.new()
 	cfg.load(_ui_settings_path())  # keeps the colour choice beside it
 	cfg.set_value("ui", "scale", v)
 	return "" if cfg.save(_ui_settings_path()) == OK else "Couldn’t save the interface size."
+
+
+const PHONE_SIDE := 600.0  ## A window whose short side is under this many CSS pixels (points on a Mac) is a phone's.
+const PHONE_MIN := 240.0  ## No phone is narrower than this. The window of a game run without a screen is.
+
+
+## The scale that draws the interface at real size on a phone, or 0 on anything bigger. The stretch to
+## 1280x720 would otherwise draw a phone's menu at a third of its size. `density` is the screen's pixels per CSS pixel.
+static func phone_scale(window: Vector2i, density: float) -> float:
+	var side := mini(window.x, window.y) / density
+	if side < PHONE_MIN or side >= PHONE_SIDE:
+		return 0.0
+	return density / minf(window.x / 1280.0, window.y / 720.0)
+
+
+## Draws an open menu at real size on a phone, and everything else at the player's interface size.
+## Runs when the menu opens or closes and when the window changes, such as a phone being turned.
+func fit_menu() -> void:
+	var phone := phone_scale(get_window().size, DisplayServer.screen_get_scale())
+	var f := maxf(ui_scale, phone) if _menu.visible else ui_scale
+	if not is_equal_approx(get_window().content_scale_factor, f):
+		get_window().content_scale_factor = f
+	_menu.fit(phone > 0.0)
 
 
 ## The next interface size after the current one, round to the smallest.
@@ -155,6 +178,8 @@ func _ready() -> void:
 	_menu.game = self
 	_menu.hud = _hud
 	_hud.add_overlay(_menu)
+	_menu.visibility_changed.connect(fit_menu)
+	get_window().size_changed.connect(fit_menu)
 	selection = {"kind": "res", "ids": [sim.residents[0].id]}
 	if "--screenshot" in OS.get_cmdline_user_args():
 		_menu.visible = false
