@@ -249,6 +249,14 @@ func _place_camera() -> void:
 	_cam.look_at(_target, Vector3.UP)
 
 
+## Draws the middle of the view `shift` of a screen away from the screen's middle, without moving the
+## player's camera: the main menu makes room for itself this way.
+func frame_world(shift: Vector2) -> void:
+	var screen := get_viewport().get_visible_rect().size
+	_cam.h_offset = -shift.x * _cam.size * screen.x / screen.y
+	_cam.v_offset = shift.y * _cam.size
+
+
 # ---------------------------------------------------------------- loop
 
 var _env: Environment

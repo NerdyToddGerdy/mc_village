@@ -49,6 +49,13 @@ const CLOTHING := Vector3i(CLOTH, CLOTH, 0)  ## Residents' clothes (phase 4).
 const HIDE := Vector3i(FUR, FUR, 0)          ## Leather, and the cows' and pigs' coats.
 
 static var _array: Texture2DArray
+static var _images: Array[Image] = []
+
+
+## One layer's picture, for drawing it flat on the menu. Shades round mid-grey, so tint it at twice the colour.
+static func image(layer: int) -> Image:
+	array()
+	return _images[layer]
 
 
 ## Every layer, built once.
@@ -67,6 +74,7 @@ static func array() -> Texture2DArray:
 			images.append(img)
 		_array = Texture2DArray.new()
 		_array.create_from_images(images)
+		_images = images
 	return _array
 
 

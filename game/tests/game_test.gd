@@ -2080,6 +2080,41 @@ func _test_phone_menu(game: Game) -> void:
 	check(not game._menu.compact and is_equal_approx(root.content_scale_factor, scale_was), "a bigger window goes back to the ordinary menu")
 
 
+## The main menu stands aside so the village shows, and closing it puts the HUD and the camera back.
+## Its last row (Quit here, the link to more games in a browser) is on the screen without scrolling.
+func _test_main_menu_board(game: Game) -> void:
+	var was := root.size
+	var ui: float = game.ui_scale
+	var menu: GameMenu = game._menu
+	for c in [[Vector2i(1280, 800), 1.3], [Vector2i(1280, 800), 1.0], [Vector2i(390, 844), 1.0]]:
+		var size: Vector2i = c[0]
+		root.size = size
+		game.set_ui_scale(c[1])
+		game.open_menu("main")
+		await _frames(6)
+		var screen := menu.size
+		var board := menu._panel.get_global_rect()
+		var what := "%s at %d%%" % [size, roundi(c[1] * 100)]
+		if menu.compact:
+			check(board.position.y > screen.y * 0.25 and absf(board.end.y - screen.y) <= 1.0, "%s: the board is along the bottom, the village above it (%s of %s)" % [what, board, screen])
+			check(game._cam.v_offset < 0.0, "%s: the founder is drawn above the board" % what)
+		else:
+			check(board.end.x < screen.x * 0.55 and board.position.y >= 0.0 and board.end.y <= screen.y, "%s: the board is on the left, the village beside it (%s of %s)" % [what, board, screen])
+			check(game._cam.h_offset < 0.0, "%s: the founder is drawn clear of the board" % what)
+		var last: Array = _walk(menu._box).filter(func(n): return n is Button and n.text == "Quit")
+		check(last.size() == 1 and menu._scroll.get_global_rect().encloses(last[0].get_global_rect()), "%s: the last row shows without scrolling" % what)
+		check(game._hud._tally_panel.modulate.a == 0.0, "%s: the HUD is out of the way" % what)
+		menu.show_view("load")
+		await _frames(4)
+		check(game._cam.h_offset == 0.0 and game._cam.v_offset == 0.0, "%s: the other pages leave the camera alone" % what)
+		game.close_menu()
+		await _frames()
+		check(game._hud._tally_panel.modulate.a == 1.0 and game._cam.h_offset == 0.0 and game._cam.v_offset == 0.0, "%s: closing brings the HUD and the view back" % what)
+	root.size = was
+	game.set_ui_scale(ui)
+	await _frames()
+
+
 func _stuck_buttons(hud: Hud) -> Array:
 	return _walk(hud._stuck).filter(func(n): return n is Button and not n.is_queued_for_deletion())
 
@@ -2520,6 +2555,7 @@ func _initialize() -> void:
 	_test_order_menus(game)
 	_test_menu_button(game)
 	await _test_phone_menu(game)
+	await _test_main_menu_board(game)
 	await _test_work_area_painting(game)
 	await _test_redstone_panels(game)
 	await _test_panel_keys(game)

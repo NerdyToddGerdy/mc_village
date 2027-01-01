@@ -592,6 +592,18 @@ func _overlay_open() -> bool:
 	return false
 
 
+func bold_font() -> Font:
+	return _bold
+
+
+## Puts everything but `keep` out of sight (the menu, over an unobstructed village), or brings it back.
+## Only the drawing changes: panels keep their places and their own visibility.
+func set_clear(on: bool, keep: Control) -> void:
+	for c in _root.get_children():
+		if c is Control and c != keep:
+			c.modulate.a = 0.0 if on else 1.0
+
+
 func add_overlay(c: Control) -> void:
 	c.z_index = 10  # above the panels, the Menu button and the toasts
 	_root.add_child(c)
