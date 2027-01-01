@@ -1,8 +1,10 @@
 name: Web build
 
 # Exports the game for the browser and publishes it on GitHub Pages. Pull requests only build it,
-# so a change that breaks the export shows up before it reaches main. main is published only once
-# its Tests run passes; a manual run publishes the chosen branch without waiting for tests.
+# so a change that breaks the export shows up before it reaches main. Whenever a
+# Tests run on main ends, the newest main commit that passed is published, whichever run ended:
+# merges close together can finish testing out of order. A manual run publishes the chosen branch
+# without waiting for tests.
 on:
   pull_request:
   workflow_run:
@@ -21,9 +23,13 @@ concurrency:
 jobs:
   build:
     name: Export for the web
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    # Runs after a failed Tests run too: starting cancels any publish under way, so it has to be redone.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     env:
       GODOT_VERSION: 4.7.2
     defaults:
@@ -31,9 +37,25 @@ jobs:
         working-directory: game
         shell: bash
     steps:
+      - name: Find the newest main commit that passed Tests
+        id: newest
+        if: github.event_name == 'workflow_run'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?branch=main&event=push&status=success&per_page=30" \
+            | jq -r --slurpfile event "$GITHUB_EVENT_PATH" '
+                # The run that just ended may not be listed as passed yet.
+                [.workflow_runs[], ($event[0].workflow_run | select(.conclusion == "success"))]
+                | max_by(.run_number) | .head_sha // empty')
+          test -n "$sha"
+          echo "Publishing $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ steps.newest.outputs.sha || github.sha }}
 
       - name: Cache Godot and its web templates
         id: cache-godot
