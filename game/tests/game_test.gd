@@ -640,6 +640,14 @@ func _test_colours(game: Game) -> void:
 	game.close_menu()
 	check(found, "the menu shows the choice")
 	game.set_colour_mode(before)
+	# A browser save steps through every stored file, so the web build keeps no shader cache and clears an old one.
+	check(ProjectSettings.get_setting("rendering/shader_compiler/shader_cache/enabled.web", true) == false, "the web build keeps no shader cache")
+	var cache := "user://test_shader_cache"
+	DirAccess.make_dir_recursive_absolute(cache + "/SceneShader/abc")
+	FileAccess.open(cache + "/SceneShader/abc/one.cache", FileAccess.WRITE).store_string("x")
+	Game.clear_shader_cache(cache)
+	check(not DirAccess.dir_exists_absolute(cache), "an old shader cache is cleared, folders and all")
+	Game.clear_shader_cache(cache)  # nothing there: no error
 
 
 ## Issue #351: the village's ground keeps its own batch, rebuilt only when the map, its size or its worn paths change.

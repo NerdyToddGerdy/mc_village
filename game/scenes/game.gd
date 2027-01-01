@@ -121,6 +121,19 @@ func _load_colours() -> void:
 	Palette.apply(colour_mode)
 
 
+## Deletes the shader cache an earlier version left in the browser's storage. WebGL can't use it, and every save has to step
+## through each stored file, one a frame, so its empty folders kept a save from being stored for about a second (much longer
+## on a slow computer). A reload in that time lost the save.
+static func clear_shader_cache(path: String) -> void:
+	if not DirAccess.dir_exists_absolute(path):
+		return
+	for d in DirAccess.get_directories_at(path):
+		clear_shader_cache(path.path_join(d))
+	for f in DirAccess.get_files_at(path):
+		DirAccess.remove_absolute(path.path_join(f))
+	DirAccess.remove_absolute(path)
+
+
 ## Chooses the colours and saves the choice. Returns "" or a message for the player.
 func set_colour_mode(m: String) -> String:
 	colour_mode = m
@@ -180,6 +193,8 @@ func _ready() -> void:
 	keys = KeyBindings.new(keys_path)
 	controller = Controller.new(self)
 	_load_ui_scale()
+	if OS.has_feature("web"):
+		clear_shader_cache("user://shader_cache")
 	_load_colours()
 	sim = Sim.new_game()
 	_setup_scene()
