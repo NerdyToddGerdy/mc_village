@@ -38,6 +38,7 @@ var _box := VBoxContainer.new()
 var _dim := ColorRect.new()
 var _panel := PanelContainer.new()
 var _scroll := ScrollContainer.new()
+var _cap: ImageTexture     ## The grass along the top of the main page's board.
 var listening := ""       ## Action waiting for its new key on the Controls page.
 var listening_pad := false  ## ... for its new controller button (issue #421).
 
@@ -48,21 +49,75 @@ func _ready() -> void:
 	_dim.color = Color(Palette.SLATE_DEEP, 0.55)
 	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_dim)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
-	_panel.add_theme_stylebox_override("panel", hud.box(Palette.SLATE, 8, 22, Palette.SLATE_DEEP))
-	_panel.custom_minimum_size = Vector2(460, 0)
-	center.add_child(_panel)
-	_box.add_theme_constant_override("separation", 12)
-	_panel.add_child(_box)
+	var grass := BlockTextures.image(BlockTextures.GRASS).duplicate() as Image
+	grass.clear_mipmaps()
+	grass.resize(BlockTextures.SIZE * 3, BlockTextures.SIZE * 3, Image.INTERPOLATE_NEAREST)
+	_cap = ImageTexture.create_from_image(grass)
+	add_child(_panel)
+	_panel.draw.connect(_draw_cap)
+	_box.add_theme_constant_override("separation", 10)
+	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_box.minimum_size_changed.connect(_layout, CONNECT_DEFERRED)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true  # a controller or keyboard reaching a row below the fold scrolls to it
+	_panel.add_child(_scroll)
+	_scroll.add_child(_box)
+	resized.connect(_layout, CONNECT_DEFERRED)
+	visibility_changed.connect(_layout)
 	visible = false
 
 
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE and is_instance_valid(_scroll) and not _scroll.is_inside_tree():
-		_scroll.free()
+## The main page's board is a block of the world: grass on top, a course of earth under it.
+func _draw_cap() -> void:
+	if view != "main":
+		return
+	var w := _panel.size.x
+	var grass := Palette.GRASS
+	_panel.draw_rect(Rect2(0, 12, w, 5), Palette.DIRT)
+	_panel.draw_texture_rect(_cap, Rect2(0, 0, w, 12), true, Color(grass.r * 2.0, grass.g * 2.0, grass.b * 2.0))
+
+
+## Places the board. The main page stands aside so the village shows: on the left, or along the bottom
+## of an upright phone. The other pages are centred, and fill a phone's screen. The camera moves too,
+## so the founder isn't behind the board, and the HUD is put away where it would only be clutter.
+func _layout() -> void:
+	if not is_inside_tree():
+		return
+	var main := view == "main"
+	var screen := size
+	var upright := screen.y > screen.x
+	var style: StyleBoxFlat = hud.box(Palette.SLATE, 0 if main else 8, 20, Palette.SLATE_DEEP)
+	if main:
+		style.content_margin_top = 30  # under the grass
+		style.border_width_bottom = 8
+		style.border_color = Palette.DIRT.darkened(0.25)
+	_panel.add_theme_stylebox_override("panel", style)
+	var margins := style.get_minimum_size()
+	var need := _box.get_combined_minimum_size()
+	var rect := Rect2()
+	var shift := Vector2.ZERO  # where the middle of the world should be, from the screen's middle, as a part of the screen
+	if compact and not main:
+		rect = Rect2(Vector2.ZERO, screen)
+	elif compact and upright:
+		rect.size = Vector2(screen.x, floorf(minf(need.y + margins.y, screen.y * 0.76)))
+		rect.position.y = screen.y - rect.size.y
+		shift.y = -rect.size.y / screen.y / 2.0
+	else:
+		var gap := 0.0 if compact else 24.0
+		var base := minf(400.0 if main else 460.0, screen.x * (0.55 if compact else 1.0))
+		rect.size = Vector2(minf(maxf(base, need.x + margins.x), screen.x), minf(need.y + margins.y, screen.y - gap * 2))
+		if compact:
+			rect.size.y = screen.y
+		rect.position = (screen - rect.size) / 2.0
+		if main:
+			rect.position.x = 0.0 if compact else minf(screen.x * 0.06, rect.position.x)
+			shift.x = rect.end.x / screen.x / 2.0
+	_panel.position = rect.position.round()
+	_panel.size = rect.size.round()
+	_panel.queue_redraw()
+	game.frame_world(shift if visible and main else Vector2.ZERO)
+	hud.set_clear(visible and (main or first or compact), self)
+	_dim.color.a = (0.0 if first else 0.2) if main else 0.55
 
 
 ## The browser can leave full screen on its own (Esc, a swipe), so the button follows the page.
@@ -73,19 +128,10 @@ func _process(_delta: float) -> void:
 
 ## Lays the page out for a phone's screen or a bigger one.
 func fit(phone: bool) -> void:
-	_panel.custom_minimum_size = get_viewport_rect().size if phone else Vector2(460, 0)
-	if phone == compact:
-		return
+	var changed := phone != compact
 	compact = phone
-	_dim.color.a = 1.0 if phone else 0.55  # the HUD behind isn't laid out for this size
-	if phone:
-		_panel.add_child(_scroll)
-		_box.reparent(_scroll, false)
-		_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	else:
-		_box.reparent(_panel, false)
-		_panel.remove_child(_scroll)
-	if visible:
+	_layout.call_deferred()
+	if changed and visible:
 		_render()
 
 
@@ -94,7 +140,7 @@ func _fit_rows(n: Node) -> void:
 	for ch in n.get_children():
 		if ch is Button:
 			ch.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			ch.custom_minimum_size = Vector2(maxf(ch.custom_minimum_size.x, 90), 44)
+			ch.custom_minimum_size = Vector2(maxf(ch.custom_minimum_size.x, 90), maxf(ch.custom_minimum_size.y, 44))
 			ch.mouse_filter = Control.MOUSE_FILTER_PASS
 		elif ch is Label:
 			ch.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -109,6 +155,7 @@ func show_view(v: String) -> void:
 	listening = ""
 	_confirm = {}
 	_msg = ""
+	_scroll.scroll_vertical = 0
 	if v == "save" or v == "load":
 		_slots = game.read_slots()
 	if v != "keys":  # read once here, not on each draw: it's a whole save
@@ -132,6 +179,7 @@ func back() -> void:
 
 func _render() -> void:
 	for ch in _box.get_children():
+		_box.remove_child(ch)  # at once, so the board is never measured holding both pages
 		ch.queue_free()
 	match view:
 		"main": _render_main()
@@ -140,10 +188,14 @@ func _render() -> void:
 	if compact:
 		_fit_rows(_box)
 	await get_tree().process_frame
+	_layout()
 	for ch in _box.get_children():
-		if ch is Button and not ch.disabled:
+		if ch is Button and not ch.disabled and not ch.is_queued_for_deletion():
 			ch.grab_focus()
 			break
+	await get_tree().process_frame
+	if not _confirm.is_empty() and view == "main":  # below the rows, so maybe below the fold
+		_scroll.ensure_control_visible(_box.get_child(_box.get_child_count() - 2))  # the question, above the note
 
 
 func _title(text: String, sub: String) -> void:
@@ -153,50 +205,86 @@ func _title(text: String, sub: String) -> void:
 		_box.add_child(hud.label(sub, false, Palette.CHALK_DIM, Palette.BODY, true))
 
 
-func _big_button(text: String, on_press: Callable, primary := false) -> Button:
+## The one button that matters: a plank block, with its darker side showing below it.
+func _play_button(text: String, on_press: Callable) -> Button:
 	var b := hud.button(text, on_press)
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(0, 44)
-	b.add_theme_font_size_override("font_size", Palette.HEADING)
-	var border := Palette.CHALK if primary else Palette.CHALK_DIM
-	b.add_theme_stylebox_override("normal", hud.box(Palette.SLATE_DEEP if primary else Color(0, 0, 0, 0), 4, 10, border))
-	b.add_theme_stylebox_override("hover", hud.box(Palette.SLATE_DEEP, 4, 10, Palette.CHALK))
+	b.custom_minimum_size = Vector2(0, 64)
+	b.add_theme_font_override("font", hud.bold_font())
+	b.add_theme_font_size_override("font_size", Palette.TITLE + 6)
+	var face: Color = Palette.CHALK if Palette.mode == "high contrast" else Palette.PLANK
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		var s := hud.box(face.lightened(0.15) if state == "hover" else face, 0, 8)
+		s.border_color = Palette.LOG
+		s.border_width_bottom = 3 if state.ends_with("pressed") else 8
+		b.add_theme_stylebox_override(state, s)
+	var ring := hud.box(Color(0, 0, 0, 0), 0, 8, Palette.SLATE_DEEP)  # inside the plank, where nothing clips it
+	ring.set_border_width_all(3)
+	ring.set_expand_margin_all(-4)
+	ring.expand_margin_bottom = -11  # clear of the block's side
+	b.add_theme_stylebox_override("focus", ring)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(c, Palette.SLATE_DEEP)
 	return b
+
+
+## Every other row: a quiet slab, with no outline until it's hovered or focused.
+func _row_button(text: String, on_press: Callable) -> Button:
+	var b := hud.button(text, on_press)
+	b.custom_minimum_size = Vector2(0, 44)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_stylebox_override("normal", hud.box(Color(Palette.SLATE_DEEP, 0.7), 0, 8))
+	b.add_theme_stylebox_override("hover", hud.box(Palette.SLATE_DEEP, 0, 8, Palette.CHALK_DIM))
+	b.add_theme_stylebox_override("pressed", hud.box(Palette.SLATE_DEEP, 0, 8, Palette.CHALK))
+	var ring := hud.box(Color(0, 0, 0, 0), 0, 8, Palette.CHALK)
+	ring.set_border_width_all(2)
+	b.add_theme_stylebox_override("focus", ring)
+	return b
+
+
+## Rows side by side share the width.
+func _pair(buttons: Array) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	for b in buttons:
+		row.add_child(b)
+	_box.add_child(row)
 
 
 func _render_main() -> void:
 	var founded := Goals.current(game.sim) < 0
-	_title("Block Village", ("Your village: %s." if founded else "The founding. %s.") % Goals.progress_text(game.sim))
-	_box.add_child(_big_button("Play" if first else "Resume", func(): game.close_menu(), true))
-	_box.add_child(_big_button("Save game", func(): show_view("save")))
-	_box.add_child(_big_button("Load game", func(): show_view("load")))
-	_box.add_child(_big_button("Controls", func(): show_view("keys")))
-	var size := _big_button("Interface size: %d%%" % roundi(game.ui_scale * 100), func():
+	var name := hud.label("Block Village", true, Palette.CHALK, 52)
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name.add_theme_color_override("font_shadow_color", Palette.DIRT)
+	name.add_theme_constant_override("shadow_offset_x", 0)
+	name.add_theme_constant_override("shadow_offset_y", 4)
+	_box.add_child(name)
+	var progress := hud.label(("Your village: %s." if founded else "The founding. %s.") % Goals.progress_text(game.sim), false, Palette.CHALK_DIM, Palette.BODY, true)
+	progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_box.add_child(progress)
+	_box.add_child(_play_button("Play" if first else "Resume", func(): game.close_menu()))
+	_pair([_row_button("Save game", func(): show_view("save")), _row_button("Load game", func(): show_view("load"))])
+	_pair([_row_button("Controls", func(): show_view("keys")),
+		_row_button("Start over", func(): _ask("Start a new game? Anything you haven’t saved will be lost.", "Start over", "restart"))])
+	var size_row := _row_button("Interface size: %d%%" % roundi(game.ui_scale * 100), func():
 		game.set_ui_scale(game.next_ui_scale())
 		show_view("main"))
-	size.tooltip_text = "How big the panels and their text are drawn: 90, 100, 115 or 130%. Click for the next size."
+	size_row.tooltip_text = "How big the panels and their text are drawn: 90, 100, 115 or 130%. Click for the next size."
+	var settings := [size_row]
 	if page.fullscreen_supported():  # beside the size, so the menu gets no taller
 		_full_shown = page.is_fullscreen()
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
-		var full := _big_button("Full screen: %s" % ("On" if _full_shown else "Off"), func(): page.set_fullscreen(not page.is_fullscreen()))
+		var full := _row_button("Full screen: %s" % ("On" if _full_shown else "Off"), func(): page.set_fullscreen(not page.is_fullscreen()))
 		full.tooltip_text = "Fill the whole screen. Click again to leave."
-		for b in [size, full]:
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			row.add_child(b)
-		_box.add_child(row)
-	else:
-		_box.add_child(size)
-	var colours := _big_button("Colours: %s%s" % [game.colour_mode.capitalize(), "" if game.colour_mode == Palette.mode else "  (next launch)"], func():
+		settings.append(full)
+	_pair(settings)
+	var colours := _row_button("Colours: %s%s" % [game.colour_mode.capitalize(), "" if game.colour_mode == Palette.mode else "  (next launch)"], func():
 		game.set_colour_mode(game.next_colour_mode())
 		show_view("main"))
 	colours.tooltip_text = "Standard, colour-blind safe (hues a red-green colour-blind player can tell apart) or high contrast. Click for the next; it shows the next time the game starts."
 	_box.add_child(colours)
-	_box.add_child(_big_button("Start over", func(): _ask("Start a new game? Anything you haven’t saved will be lost.", "Start over", "restart")))
 	if OS.has_feature("web"):
-		_box.add_child(_big_button("More games at nerdygerdy.net", func(): OS.shell_open(MORE_GAMES)))  # opens a new tab, so the village stays
+		_box.add_child(_row_button("More games at nerdygerdy.net", func(): OS.shell_open(MORE_GAMES)))  # opens a new tab, so the village stays
 	else:  # a browser tab can't be quit from inside the game
-		_box.add_child(_big_button("Quit", func(): _ask("Quit Block Village? Anything you haven’t saved will be lost.", "Quit", "quit")))
+		_box.add_child(_row_button("Quit", func(): _ask("Quit Block Village? Anything you haven’t saved will be lost.", "Quit", "quit")))
 	_add_confirm()
 	var auto = _auto
 	var note := (SAVES_NOTE_WEB if OS.has_feature("web") else SAVES_NOTE) + " Esc or M opens this menu."
